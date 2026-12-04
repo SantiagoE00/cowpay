@@ -6,9 +6,12 @@ import { createContext, useContext, useState, type ReactNode, type SubmitEvent }
 import styles from "../styles/EntrarPage.module.css";
 
 type FormularioAccesoProps = {
+  // Son los campos que EntrarPage entrega entre las etiquetas de FormularioAcceso.
   children: ReactNode;
   boton: string;
+  // En /login, esta función es iniciarSesion. Recibe los valores y devuelve null si el acceso sale bien o un texto si falla.
   alEnviar: (datos: FormData) => Promise<string | null>;
+  // Es la tarea que sigue si todo sale bien. EntrarPage la usa para abrir /comensal.
   alCompletar?: () => void;
   textoEnviando?: string;
   confirmarClave?: boolean;
@@ -51,9 +54,13 @@ export function FormularioAcceso({
   textoEnviando = "Enviando…",
   confirmarClave,
 }: FormularioAccesoProps) {
+  // useState conserva los datos de pantalla al actualizarla. La primera parte guarda el valor y la segunda lo cambia.
   const [mensaje, setMensaje] = useState("");
+  // Distingue un aviso de error para que se muestre con su estilo.
   const [error, setError] = useState(false);
+  // Mientras vale true, se muestra la espera y el botón queda deshabilitado.
   const [enviando, setEnviando] = useState(false);
+  // Empieza vacío y, cuando falla un campo, guarda su id con el mensaje correspondiente.
   const [errorCampo, setErrorCampo] = useState<ErrorCampo | null>(null);
 
   // Al mostrar un error del campo se borra el aviso general y se mueve el foco al campo que requiere atención.
@@ -67,8 +74,10 @@ export function FormularioAcceso({
     // React llama esta función en onSubmit. Evitamos que el navegador recargue
     // la página para poder validar y enviar el formulario desde JavaScript.
     evento.preventDefault();
+    // Ignora otro envío si el que hizo el usuario todavía está en curso.
     if (enviando) return;
 
+    // currentTarget es el elemento form que tiene conectado el evento de envío.
     const formulario = evento.currentTarget;
     // Con noValidate podemos usar los mensajes propios y enfocar el primer campo inválido.
     const campoInvalido = formulario.querySelector<HTMLInputElement>("input:invalid");
@@ -90,6 +99,7 @@ export function FormularioAcceso({
       return;
     }
 
+    // Ya pasaron las comprobaciones del formulario. Limpia el aviso anterior antes de hacer la petición.
     setErrorCampo(null);
     setError(false);
 
@@ -104,6 +114,7 @@ export function FormularioAcceso({
       setMensaje(errorEnvio ?? "");
       // ?.() ejecuta la función solo si la pantalla la proporcionó.
       if (errorEnvio === null) alCompletar?.();
+    // Si la llamada se interrumpe, por ejemplo por conexión o por tiempo de espera, se muestra un aviso para reintentar.
     } catch {
       setError(true);
       setMensaje("No se pudo completar la solicitud. Inténtalo de nuevo.");

@@ -176,11 +176,7 @@ export function EntrarPage() {
 
             <div className={styles.opciones}>
               <label className={styles.recordar}>
-                <input
-                  type="checkbox"
-                  name="mantenerSesion"
-                  defaultChecked
-                />
+                <input type="checkbox" name="mantenerSesion" defaultChecked />
                 Recordarme
               </label>
               <Link href="/mesero/recuperar" className={styles.recuperar}>

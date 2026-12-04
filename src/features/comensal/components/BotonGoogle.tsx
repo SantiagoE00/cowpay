@@ -36,10 +36,12 @@ function explicarError(codigo?: string) {
 }
 
 export function BotonGoogle({ habilitado, modo = "entrar", errorGoogle, className, validar }: BotonGoogleProps) {
+  // enviando guarda si el botón está esperando al servidor, y mensaje guarda el aviso que se verá en pantalla.
   const [enviando, setEnviando] = useState(false);
   const [mensaje, setMensaje] = useState<string>();
 
   async function continuar() {
+    // El botón se detiene si falta la configuración de Google o si ya hay una solicitud en curso.
     if (!habilitado || enviando) return;
 
     // RegistroPage pasa una comprobación de términos aquí; entrar y vincular pueden omitirla.
@@ -49,17 +51,23 @@ export function BotonGoogle({ habilitado, modo = "entrar", errorGoogle, classNam
       return;
     }
 
+    // Borra el aviso anterior y cambia el botón al estado de espera.
     setMensaje("");
     setEnviando(true);
 
     // Cada flujo vuelve a su propia pantalla si Google rechaza el acceso o el usuario lo cancela.
     const rutaError = { entrar: "/login", registrar: "/registro", vincular: "/comensal/ajustes" }[modo];
     const opciones = {
+      // Se le pide a Better Auth que inicie la verificación con Google.
       provider: "google" as const,
+      // Es la página de CowPay que se abre después del acceso. Para entrar, el destino es /comensal.
       callbackURL: modo === "vincular" ? "/comensal/ajustes" : "/comensal",
+      // Si el usuario cancela o la verificación falla, regresa a la pantalla de origen para mostrar el aviso.
       errorCallbackURL: rutaError,
+      // Se pide la dirección de Google como parte de la respuesta para que el botón decida cuándo abrirla.
       disableRedirect: true,
     };
+    // El navegador espera hasta 25 segundos para recibir la dirección de Google.
     const peticion = { signal: AbortSignal.timeout(25_000) };
 
     // Better Auth devuelve la URL de Google con disableRedirect; navegamos cuando la respuesta trae una URL válida.
@@ -69,7 +77,9 @@ export function BotonGoogle({ habilitado, modo = "entrar", errorGoogle, classNam
         ? await authComensalClient.linkSocial(opciones, peticion)
         : await authComensalClient.signIn.social(opciones, peticion);
 
+      // Con una respuesta exitosa y una dirección disponible, el navegador sale de CowPay hacia Google.
       if (!error && data?.url) {
+        // Al terminar allí, Google vuelve al servidor de CowPay para que Better Auth complete la entrada.
         window.location.assign(data.url);
         return;
       }
@@ -96,6 +106,7 @@ export function BotonGoogle({ habilitado, modo = "entrar", errorGoogle, classNam
           <><GoogleIcon />{textos[modo]}</>
         )}
       </button>
+      {/* Muestra primero el aviso de este intento. Si falta, traduce el código de la dirección al regresar de Google. */}
       <p className={`${styles.error} ${styles.errorGoogle}`} role="status">
         {mensaje ?? explicarError(errorGoogle)}
       </p>

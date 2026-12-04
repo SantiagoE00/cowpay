@@ -8,5 +8,6 @@ type PageProps = {
 export default async function Page({ params }: PageProps) {
   // El servidor lee los dos segmentos dinámicos y se los pasa a EntradaMesaPage, donde hoy se muestran como texto.
   const { slug, code } = await params;
+  // Entrega los valores del QR a la vista. Por ahora se muestran tal como aparecen en la dirección.
   return <EntradaMesaPage slug={slug} code={code} />;
 }

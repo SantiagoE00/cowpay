@@ -12,14 +12,20 @@ import { PresentacionAcceso } from "../components/PresentacionAcceso";
 import styles from "../styles/EntrarPage.module.css";
 import recuperar from "../styles/RecuperarPage.module.css";
 
+// FormularioAcceso llama a esta función cuando se pulsa «Solicitar enlace».
 async function solicitarEnlace(datos: FormData) {
+  // Lee el campo con name="email", quita espacios de los extremos y pasa el texto a minúsculas.
   const email = String(datos.get("email") ?? "").trim().toLowerCase();
   // El enlace de retorno se construye con el origen de la página que abrió el usuario.
+  // auth-client envía el POST a /api/auth/comensal/request-password-reset. await permite esperar su respuesta.
   const { error } = await authComensalClient.requestPasswordReset(
+    // Envía el correo y la dirección completa de /restablecer, adonde se llega al abrir el enlace enviado por Better Auth.
     { email, redirectTo: new URL("/restablecer", window.location.origin).href },
+    // El navegador deja de esperar después de 25 segundos si la petición no ha terminado.
     { signal: AbortSignal.timeout(25_000) },
   );
 
+  // Si hay un error, devuelve el aviso al formulario. Si la solicitud fue aceptada, devuelve null para abrir la confirmación.
   return error ? "No pudimos procesar la solicitud. Inténtalo de nuevo en un momento." : null;
 }
 
@@ -42,6 +48,7 @@ export function RecuperarPage() {
         />
         <div className={styles.contenido}>
           <h1 id="titulo-recuperar">Recuperar contraseña</h1>
+          {/* La misma confirmación se muestra para cualquier solicitud aceptada, así la pantalla no revela si el correo existe. */}
           {solicitudRecibida ? (
             <p className={styles.aviso} role="status">
               Si hay una cuenta con ese correo, recibirás un enlace para cambiar tu contraseña.
@@ -50,6 +57,7 @@ export function RecuperarPage() {
           ) : (
             <>
               <p>Ingresa el correo de tu cuenta para solicitar un enlace y crear una contraseña nueva.</p>
+              {/* El formulario llama a solicitarEnlace y cambia a la confirmación cuando esa función devuelve null. */}
               <FormularioAcceso
                 boton="Solicitar enlace"
                 textoEnviando="Solicitando enlace…"

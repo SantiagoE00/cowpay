@@ -8,5 +8,6 @@ type PageProps = {
 export default async function Page({ params }: PageProps) {
   // ConfirmacionPagoMesaPage recibe los identificadores; el enlace no contiene un resultado de transacción.
   const { slug, code } = await params;
+  // Los dos valores se mantienen al pasar a la vista de confirmación. Ninguno indica si hubo un pago.
   return <ConfirmacionPagoMesaPage slug={slug} code={code} />;
 }

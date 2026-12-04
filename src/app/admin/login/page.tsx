@@ -2,6 +2,7 @@ import { EntrarPage } from "../../../features/admin/pages/EntrarPage";
 
 // `robots` pide a los buscadores que excluyan la pantalla de acceso de su índice.
 export const metadata = {
+  // `index` controla si se incluye la página en resultados. `follow` indica si el buscador sigue sus enlaces.
   robots: { index: false, follow: false },
 };
 

@@ -16,43 +16,56 @@ import styles from "../styles/EntrarPage.module.css";
 import registro from "../styles/RegistroPage.module.css";
 import { authComensalClient } from "../auth-client";
 
+// FormularioAcceso llama a crearCuenta al pulsar «Crear cuenta», después de comprobar los campos y la aceptación de términos.
 async function crearCuenta(datos: FormData) {
   // Es el límite de espera del navegador, que puede vencer aunque el servidor siga procesando la creación.
   const limite = AbortSignal.timeout(25_000);
 
   try {
+    // await espera la respuesta al POST que auth-client envía a /api/auth/comensal/sign-up/email.
     const { error } = await authComensalClient.signUp.email(
       {
+        // FormData guarda cada valor por el atributo name. Better Auth espera el nombre completo como name.
         name: String(datos.get("nombre") ?? "").trim(),
+        // Se lee el campo email y se quitan los espacios de los extremos.
         email: String(datos.get("email") ?? "").trim(),
+        // Se lee el nombre de usuario que servirá para iniciar sesión, quitando espacios de los extremos.
         username: String(datos.get("username") ?? "").trim(),
+        // La contraseña se envía tal como se escribió. La confirmación se usa antes, en FormularioAcceso.
         password: String(datos.get("password") ?? ""),
       },
+      // La señal hace que el navegador deje de esperar la respuesta a los 25 segundos.
       { signal: limite },
     );
 
+    // Si el tiempo se agotó durante la petición, salta al catch para mostrar el aviso de espera agotada.
     limite.throwIfAborted();
 
     // Los códigos de Better Auth permiten distinguir un usuario repetido de un correo duplicado.
+    // ?. permite leer el código solo cuando hay un error. Este caso indica que el nombre de usuario ya está ocupado.
     if (error?.code === "USERNAME_IS_ALREADY_TAKEN") {
       return "Ese nombre de usuario ya está en uso.";
     }
 
+    // Este código indica que el servidor ya encontró una cuenta con ese correo.
     if (error?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
       return "Ya existe una cuenta de comensal con ese correo.";
     }
 
+    // El formulario coloca cualquier texto devuelto como aviso. null indica éxito y activa la pantalla de confirmación.
     return error
       ? "No se pudo crear la cuenta. Revisa los datos e inténtalo de nuevo."
       : null;
   } catch (error) {
     // Si se agota el tiempo de espera, la cuenta pudo quedar creada aunque la respuesta no llegara.
+    // Si falló por otro motivo, throw deja que FormularioAcceso muestre su aviso general.
     if (!limite.aborted) throw error;
     return "No pudimos confirmar si se creó la cuenta. Intenta iniciar sesión antes de volver a registrarte.";
   }
 }
 
 function TerminosRegistro({ referencia }: { referencia: Ref<HTMLInputElement> }) {
+  // Lee el aviso de la casilla si FormularioAcceso detectó que estaba sin marcar.
   const error = useErrorCampo("terminos");
 
   return (
@@ -80,11 +93,14 @@ function TerminosRegistro({ referencia }: { referencia: Ref<HTMLInputElement> })
 export function RegistroPage({ googleHabilitado, errorGoogle }: { googleHabilitado: boolean; errorGoogle?: string }) {
   // Este estado cambia la pantalla de edición por la confirmación. La referencia permite comprobar los términos desde BotonGoogle.
   const [cuentaCreada, setCuentaCreada] = useState(false);
+  // La referencia conserva acceso a la casilla real de HTML para que el botón de Google pueda leerla.
   const terminos = useRef<HTMLInputElement>(null);
 
   // El botón de Google queda fuera del formulario y comprueba los términos antes de redirigir.
   function validarTerminosGoogle() {
+    // Si la casilla está marcada, la función no devuelve un aviso y BotonGoogle puede continuar.
     if (terminos.current?.checked) return;
+    // Si falta marcarla, lleva el foco a la casilla y devuelve un mensaje para el botón.
     terminos.current?.focus();
     return "Acepta los términos de servicio y la política de privacidad para registrarte con Google.";
   }
@@ -121,6 +137,7 @@ export function RegistroPage({ googleHabilitado, errorGoogle }: { googleHabilita
                 <p>
                   Podrás iniciar sesión con tu correo o tu nombre de usuario.
                 </p>
+                {/* alEnviar hace la petición y alCompletar cambia a la confirmación. confirmarClave exige que ambas contraseñas coincidan antes de enviar. */}
                 <FormularioAcceso
                   boton="Crear cuenta"
                   alEnviar={crearCuenta}
@@ -189,6 +206,7 @@ export function RegistroPage({ googleHabilitado, errorGoogle }: { googleHabilita
                 <div className={`${styles.separador} ${registro.separador}`}>
                   <span>o</span>
                 </div>
+                {/* Este botón recibe la configuración y el posible error de la ruta /registro. validar le indica que compruebe primero la casilla de términos. */}
                 <BotonGoogle
                   modo="registrar"
                   habilitado={googleHabilitado}
