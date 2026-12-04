@@ -52,6 +52,8 @@ Las imágenes de `public/media` y los PDF son recursos del proyecto. Los JSON de
 
 ## El recorrido del acceso
 
+Para la exposición, **Useche** muestra la landing y el inicio de sesión de Comensal. Puede abrir `/login`, entrar con una cuenta de prueba y seguir el recorrido de abajo hasta que se abre `/comensal`. **Oscar** explica cómo se crea una cuenta de comensal y cómo se recupera la contraseña. El orden está en el [guion de Jira](https://rojasricosworkspace-65f8ece0.atlassian.net/browse/KAN-92).
+
 1. El formulario manda el correo y la contraseña al endpoint de su rol. Para Mesero, el normal es `/api/auth/mesero/sign-in/email`.
 2. El archivo `route.ts` entrega la petición a Better Auth. Better Auth consulta la cuenta y compara la contraseña con su hash. Si todo está bien, guarda la sesión y entrega una cookie al navegador.
 3. Al entrar a un panel, su layout pide la sesión al servidor. Si la sesión falta, venció o la cuenta ya quedó desactivada, el acceso se rechaza según las reglas del rol.
@@ -105,6 +107,8 @@ Para seguir una acción del personal, abre [Cuentas de personal](../src/app/admi
 **Comensal, Admin y Superadmin** solicitan el cambio desde la pantalla de recuperación de su rol. Better Auth genera el token temporal y llama a [correo-restablecimiento.ts](../src/server/auth/correo-restablecimiento.ts). El destinatario abre el enlace, define la clave nueva y el servidor cierra las sesiones anteriores.
 
 **Mesero, Cocina y Caja** primero dejan una solicitud para el administrador de su restaurante. El admin la revisa en `/admin/personal` y autoriza el envío. El enlace vence en 30 minutos. El servidor guarda un hash del token, lo consume en la misma transacción que cambia el hash de la contraseña y revoca las sesiones. El aviso final informa del cambio sin incluir la contraseña.
+
+Para seguir el ejemplo de personal en el código, empieza en [FormularioRecuperacion.tsx](../src/features/personal/FormularioRecuperacion.tsx). El campo `name="correo"` llega a `enviarSolicitudPersonal` en [recuperacion-personal-actions.ts](../src/server/auth/recuperacion-personal-actions.ts). Esa función revisa lo que recibió y le pasa el cargo y correo a [gestion-personal.ts](../src/server/auth/gestion-personal.ts), que consulta PostgreSQL. Cuando llega el correo, la [página de restablecimiento](../src/app/personal/restablecer/page.tsx) toma el código de la URL y se lo pasa a la segunda acción del mismo archivo. Lee los comentarios en ese orden para ver qué dato entra, quién lo comprueba y qué se guarda.
 
 El servicio de correo usa Gmail si están configuradas sus dos variables. Cuando ambas faltan, usa Resend. La dirección de la instancia determina adónde lleva el enlace. El envío puede completarse aunque el enlace local no se pueda abrir desde otro equipo, por eso la prueba incluye abrirlo y volver a iniciar sesión.
 

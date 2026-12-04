@@ -8,5 +8,6 @@ type PageProps = {
 export default async function Page({ params }: PageProps) {
   // ResenaMesaPage recibe el restaurante y la mesa de la URL; todavía no se consulta una visita ni se guarda una reseña.
   const { slug, code } = await params;
+  // Entrega los datos de mesa a la pantalla provisional. Esta ruta no recibe el texto de una reseña.
   return <ResenaMesaPage slug={slug} code={code} />;
 }

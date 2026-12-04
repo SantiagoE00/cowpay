@@ -9,6 +9,7 @@ type MeseroLayoutProps = {
 
 export default async function MeseroLayout({ children }: MeseroLayoutProps) {
   // Si no hay sesion, la comprobacion redirige al login y el panel no se renderiza.
+  // Next.js espera a que mesero.ts compruebe la sesión antes de construir el contenido del panel.
   await requerirSesionMesero();
 
   return (

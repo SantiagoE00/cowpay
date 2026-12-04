@@ -26,6 +26,7 @@ async function iniciarSesion(datos: FormData) {
   // Si la petición tarda más de 25 segundos, el navegador deja de esperar.
   const opciones = { signal: AbortSignal.timeout(25_000) };
 
+  // Sin correo o nombre de usuario, regresamos el aviso al formulario antes de llamar al servidor.
   if (!identificador)
     return "Escribe tu correo electrónico o nombre de usuario.";
 
@@ -45,11 +46,14 @@ async function iniciarSesion(datos: FormData) {
   // null le indica a FormularioAcceso que llame a alCompletar. Un texto se muestra
   // como aviso. HTTP 429 indica demasiados intentos y 5xx indica un fallo del servidor.
   if (!error) return null;
+  // 429 es el código que indica que el servidor pide esperar antes de hacer otro intento.
   if (error.status === 429)
     return "Has hecho varios intentos. Espera un momento y vuelve a intentarlo.";
+  // Los códigos desde 500 indican un problema al atender la solicitud.
   if (error.status >= 500)
     return "No pudimos iniciar sesión. Inténtalo de nuevo en un momento.";
 
+  // Los demás fallos usan un solo mensaje que pide revisar los datos de acceso.
   return "El correo, el usuario o la contraseña son incorrectos.";
 }
 
@@ -86,6 +90,7 @@ export function EntrarPage({
             alEnviar={iniciarSesion}
             alCompletar={() => window.location.replace("/comensal")}
           >
+            {/* El atributo name indica con qué nombre leerá FormData el correo o usuario al pulsar «Entrar». */}
             <CampoAcceso
               id="identificador"
               name="identificador"

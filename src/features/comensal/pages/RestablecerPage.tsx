@@ -17,17 +17,23 @@ export function RestablecerPage({ token }: { token?: string }) {
   // La ruta obtiene token desde la URL. Este estado se activa solo cuando Better Auth confirma el cambio.
   const [claveActualizada, setClaveActualizada] = useState(false);
 
+  // Al pulsar «Guardar contraseña», FormularioAcceso llama a esta función después de comprobar que las dos entradas coinciden.
   async function guardarClave(datos: FormData) {
+    // auth-client envía el POST a /api/auth/comensal/reset-password y espera el resultado de Better Auth.
     const { error } = await authComensalClient.resetPassword(
+      // La petición lleva el token del enlace y el valor del campo password. La confirmación sirve para comparar antes y no se envía.
       { token, newPassword: String(datos.get("password") ?? "") },
+      // La señal limita a 25 segundos la espera del navegador por la respuesta.
       { signal: AbortSignal.timeout(25_000) },
     );
 
     // El servidor comprueba la validez del token al guardar la nueva contraseña.
+    // Si el enlace ya se usó o venció, se muestra un aviso específico para pedir otro.
     if (error?.code === "INVALID_TOKEN") {
       return "Este enlace venció o ya se usó. Solicita otro enlace para continuar.";
     }
 
+    // El resto de fallos muestra el aviso general. Si no hay error, null permite que el formulario marque el cambio como completado.
     return error ? "No pudimos cambiar tu contraseña. Inténtalo de nuevo." : null;
   }
 
@@ -58,6 +64,7 @@ export function RestablecerPage({ token }: { token?: string }) {
             <>
               <h1 id="titulo-restablecer">Elige una nueva contraseña</h1>
               <p>Usa al menos 8 caracteres.</p>
+              {/* confirmarClave compara ambos campos. alCompletar se ejecuta después del éxito y reemplaza el formulario por la confirmación. */}
               <FormularioAcceso
                 boton="Guardar contraseña"
                 textoEnviando="Guardando contraseña…"

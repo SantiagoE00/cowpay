@@ -5,407 +5,685 @@
 
 // prisma generate crea el código que TypeScript usa para pedir datos a PostgreSQL.
 generator client {
+  // Usa el generador que crea el cliente de Prisma para TypeScript.
   provider = "prisma-client"
+  // Guarda el cliente generado en esta carpeta, que importa el servidor.
   output   = "../src/generated/prisma"
 }
 
 // Este esquema describe las tablas de PostgreSQL. prisma7.config.ts decide a qué base conectarse.
 datasource db {
+  // Indica que las tablas y las consultas usan PostgreSQL.
   provider = "postgresql"
 }
 
 enum EstadoRestaurante {
+  // Valor que representa un restaurante habilitado.
   ACTIVO
+  // Valor que representa un restaurante marcado como inactivo.
   INACTIVO
 }
 
 enum CargoPersonal {
+  // Este valor identifica una cuenta de mesero.
   MESERO
+  // Este valor identifica una cuenta de cocina.
   COCINA
+  // Este valor identifica una cuenta de caja.
   CAJA
 }
 
 // La cuenta se identifica por cargo e ID porque cada cargo tiene su propia tabla.
 model SolicitudClavePersonal {
+  // Indica en cuál tabla de personal buscar la cuenta de esta solicitud.
   cargo         CargoPersonal
+  // Identifica la cuenta que solicitó el cambio dentro de la tabla de su cargo.
   cuentaId      String
+  // Guarda el identificador del restaurante al que pertenece este registro.
   restauranteId String
+  // Une este registro al restaurante que tenga el id guardado en restauranteId y borra la solicitud si se borra el restaurante.
   restaurante   Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  // Guarda cuándo se pidió el cambio. now() pone la fecha y hora actuales al crear la fila.
   solicitadaEn  DateTime @default(now())
   // La base conserva el hash del enlace. El token original solo se entrega por correo.
+  // Guarda un valor calculado a partir del código del enlace para poder comprobarlo después.
   tokenHash     String? @unique
+  // Marca hasta cuándo se puede usar el enlace. Queda vacío antes de autorizar el envío.
   venceEn       DateTime?
 
   // Se admite una sola solicitud por cuenta y cargo. El índice siguiente ayuda
   // a listar las solicitudes del restaurante por fecha.
+  // Junta cargo y cuentaId para identificar una solicitud sin repetir esa pareja.
   @@id([cargo, cuentaId])
+  // Prepara una búsqueda rápida por restaurante y fecha de solicitud.
   @@index([restauranteId, solicitadaEn])
 }
 
 // Aquí guardamos los restaurantes y podemos ver qué cuentas trabajan en cada uno.
 model Restaurante {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra; Prisma genera un identificador UUID al crearla.
   id String @id @default(uuid())
+  // Nombre que se muestra para el restaurante.
   nombre String // Guardamos el NIT como texto para conservar su formato.
+  // Identificador tributario guardado como texto para conservar el formato.
   nit String
+  // Dirección del logo del restaurante, si se ha cargado.
   logoUrl String? // Estas listas se consultan usando el restauranteId de cada cuenta.
+  // Usa una de las opciones de EstadoRestaurante. Un restaurante nuevo queda activo.
   estado EstadoRestaurante @default(ACTIVO)
   // Los [] muestran qué listas se pueden consultar desde este restaurante.
+  // Permite consultar las cuentas Admin ligadas a este restaurante.
   admins Admin[]
+  // Permite consultar las cuentas de mesero ligadas a este restaurante.
   meseros Mesero[]
+  // Permite consultar las cuentas de cocina ligadas a este restaurante.
   cocinas Cocina[]
+  // Permite consultar las cuentas de caja ligadas a este restaurante.
   cajeros Cajero[]
+  // Permite consultar las solicitudes de cambio de clave de este restaurante.
   solicitudesClavePersonal SolicitudClavePersonal[]
 }
 
 // Es la cuenta que vamos a crear al preparar la base para administrar CowPay.
 model SuperAdmin {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id String @id // PK
+  // Nombre que se usa para saludar o identificar a la persona en el panel.
   name String
+  // Dirección de correo de la cuenta. @unique impide repetirla dentro de esta tabla.
   email String @unique // NOT NULL
+  // Indica si se comprobó que el correo pertenece a la persona.
   emailVerified Boolean // TRUE, FALSE
+  // Dirección o datos de la foto de perfil, si la cuenta tiene una.
   image String? // URL /public/images/perfil.jpg, // ? indica que es opcional llenarlo.
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime // FechaCreacion año/mes/dia/hora/minutos/
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime  // cuando informacion del perfil se guarda una fecha en este atributo
+  // Permite consultar las sesiones que pertenecen a esta cuenta.
   sessions SessionSuperAdmin[]
+  // Permite consultar con qué credenciales puede entrar esta cuenta.
   accounts CredencialSuperAdmin[]
   // sessions son los accesos abiertos y accounts son los métodos para entrar.
 }
 
 // SuperAdmin crea esta cuenta para que administre un restaurante.
 model Admin {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id String @id
+  // Nombre que se usa para saludar o identificar a la persona en el panel.
   name String
+  // Dirección de correo de la cuenta. @unique impide repetirla dentro de esta tabla.
   email String @unique
+  // Indica si se comprobó que el correo pertenece a la persona.
   emailVerified Boolean
+  // Dirección o datos de la foto de perfil, si la cuenta tiene una.
   image String?
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Indica si la cuenta puede entrar. Al crearla queda activa por defecto.
   activo Boolean @default(true)
   // Si una sesión empezó antes de esta fecha de corte, Admin debe volver a entrar.
+  // Marca desde cuándo una sesión debe ser nueva para seguir siendo válida.
   sesionesRevocadasEn DateTime?
+  // Guarda el identificador del restaurante al que pertenece este registro.
   restauranteId String
+  // Une este registro al restaurante que tenga el id guardado en restauranteId.
   restaurante Restaurante @relation(fields: [restauranteId], references: [id])
   // Guardamos el ID del restaurante y con restaurante podemos consultar sus datos. las FK(s)
+  // Permite consultar con qué credenciales puede entrar esta cuenta.
   accounts CredencialAdmin[]
+  // Permite consultar las sesiones que pertenecen a esta cuenta.
   sessions SessionAdmin[]
 }
 
 // Cuenta que crea el admin para un mesero de su restaurante.
 // Cuenta de una persona mesera; restauranteId indica a que restaurante pertenece.
 model Mesero {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id String @id
+  // Nombre que se usa para saludar o identificar a la persona en el panel.
   name String
+  // Dirección de correo de la cuenta. @unique impide repetirla dentro de esta tabla.
   email String @unique
+  // Indica si se comprobó que el correo pertenece a la persona.
   emailVerified Boolean
+  // Dirección o datos de la foto de perfil, si la cuenta tiene una.
   image String?
+  // Teléfono opcional del personal. El signo ? permite dejarlo vacío en la base.
   telefono String?
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Guarda el identificador del restaurante al que pertenece este registro.
   restauranteId String
+  // Indica si la cuenta puede entrar. Al crearla queda activa por defecto.
   activo Boolean @default(true)
+  // Une este registro al restaurante que tenga el id guardado en restauranteId.
   restaurante Restaurante @relation(fields: [restauranteId], references: [id])
+  // Permite consultar con qué credenciales puede entrar esta cuenta.
   accounts CredencialMesero[]
+  // Permite consultar las sesiones que pertenecen a esta cuenta.
   sessions SessionMesero[]
 }
 
 // Cuenta que crea el admin para alguien de cocina de su restaurante.
 model Cocina {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id String @id
+  // Nombre que se usa para saludar o identificar a la persona en el panel.
   name String
+  // Dirección de correo de la cuenta. @unique impide repetirla dentro de esta tabla.
   email String @unique
+  // Indica si se comprobó que el correo pertenece a la persona.
   emailVerified Boolean
+  // Dirección o datos de la foto de perfil, si la cuenta tiene una.
   image String?
+  // Teléfono opcional del personal. El signo ? permite dejarlo vacío en la base.
   telefono String?
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Guarda el identificador del restaurante al que pertenece este registro.
   restauranteId String
+  // Indica si la cuenta puede entrar. Al crearla queda activa por defecto.
   activo Boolean @default(true)
+  // Une este registro al restaurante que tenga el id guardado en restauranteId.
   restaurante Restaurante @relation(fields: [restauranteId], references: [id])
+  // Permite consultar con qué credenciales puede entrar esta cuenta.
   accounts CredencialCocina[]
+  // Permite consultar las sesiones que pertenecen a esta cuenta.
   sessions SessionCocina[]
 }
 
 // Cuenta que crea el admin para alguien de caja de su restaurante.
 model Cajero {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id String @id
+  // Nombre que se usa para saludar o identificar a la persona en el panel.
   name String
+  // Dirección de correo de la cuenta. @unique impide repetirla dentro de esta tabla.
   email String @unique
+  // Indica si se comprobó que el correo pertenece a la persona.
   emailVerified Boolean
+  // Dirección o datos de la foto de perfil, si la cuenta tiene una.
   image String?
+  // Teléfono opcional del personal. El signo ? permite dejarlo vacío en la base.
   telefono String?
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Guarda el identificador del restaurante al que pertenece este registro.
   restauranteId String
+  // Indica si la cuenta puede entrar. Al crearla queda activa por defecto.
   activo Boolean @default(true)
+  // Une este registro al restaurante que tenga el id guardado en restauranteId.
   restaurante Restaurante @relation(fields: [restauranteId], references: [id])
+  // Permite consultar con qué credenciales puede entrar esta cuenta.
   accounts CredencialCajero[]
+  // Permite consultar las sesiones que pertenecen a esta cuenta.
   sessions SessionCajero[]
 }
 
 // El comensal se registra por su cuenta y puede entrar con el usuario o el correo.
 // String? permite que el usuario falte, por ejemplo al crear la cuenta con Google.
 model Comensal {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id String @id
+  // Nombre que se usa para saludar o identificar a la persona en el panel.
   name String
+  // Dirección de correo de la cuenta. @unique impide repetirla dentro de esta tabla.
   email String @unique
+  // Nombre corto para entrar al sistema. El campo puede quedar vacío y su valor, cuando existe, es único.
   username String? @unique  // Vamos a pedir el usuario (username) al registrarse.
+  // Indica si se comprobó que el correo pertenece a la persona.
   emailVerified Boolean
+  // Dirección o datos de la foto de perfil, si la cuenta tiene una.
   image String?
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Permite consultar con qué credenciales puede entrar esta cuenta.
   accounts CredencialComensal[]
+  // Permite consultar las sesiones que pertenecen a esta cuenta.
   sessions SessionComensal[]
 }
 
 // Aquí Better Auth guarda cada sesión de SuperAdmin, por ejemplo la del PC y la del celular.
 model SessionSuperAdmin {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id String @id
+  // Código único que Better Auth usa para encontrar esta sesión a partir de la cookie.
   token String @unique //token que pide Better Auth para autenticar al usuario en la API de Next.js. Lo llena SOLO.
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt DateTime // Guarda hasta qué hora puede seguir abierta esta sesión.
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Dirección de red del dispositivo al iniciar sesión, cuando está disponible.
   ipAddress String? // Puede guardar la IP desde la que se inició sesión.
+  // Texto opcional que identifica el navegador y el tipo de dispositivo.
   userAgent String? //permite guardar información que envía el navegador, como «Brave en Windows».
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user SuperAdmin @relation(fields: [userId], references: [id])
 }
 
 // Aquí Better Auth guarda cómo entra el SuperAdmin y verifica su contraseña.
 model CredencialSuperAdmin {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id String @id // Es el ID de esta credencial.
+  // Identificador único del acceso. Con contraseña, Better Auth lo llena con el ID de la cuenta.
   accountId String @unique // Con correo y contraseña, Better Auth pone aquí el mismo ID que en userId.
+  // Indica el método de acceso. credential significa correo o usuario con contraseña.
   providerId String // Better Auth pone "credential" cuando entramos con correo y contraseña.
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId String // Es el ID del SuperAdmin al que pertenece esta credencial.
-  user SuperAdmin @relation(fields: [userId], references: [id])
-  password String? // Aquí Better Auth guarda el hash para comprobar la contraseña.
+  // Une la fila con la cuenta cuyo id coincide con userId.
+  user SuperAdmin @relation(fields: [userId], references: [id]) // FK
+  // Contiene el hash que sirve para comprobar lo que escribe la persona, si este acceso usa contraseña.
+  password String? // Aquí Better Auth guarda el hash para comprobar la contraseña. //worepjveripjviperjropijmiejr0pvfij -> hola
 
   // Estos campos quedan vacíos cuando entramos con correo y contraseña.
+  // Código opcional que un proveedor externo entrega para acceder a sus servicios.
   accessToken String? // Da acceso a un servicio externo, como Google.
+  // Código opcional para pedir otro accessToken cuando el proveedor lo permite.
   refreshToken String? // Sirve para pedir otro accessToken cuando vence.
+  // Dato opcional que un proveedor como Google emite para identificar la cuenta.
   idToken String? // Trae datos de la cuenta confirmados por ese servicio.
+  // Fecha y hora en que vence el acceso al servicio del proveedor externo.
   accessTokenExpiresAt DateTime? // Fecha y hora en que vence el accessToken.
+  // Fecha y hora hasta las que se puede renovar el acceso con el código guardado.
   refreshTokenExpiresAt DateTime? // Fecha y hora en que vence el refreshToken.
+  // Lista de permisos que se pidieron al proveedor externo.
   scope String? // Permisos que la persona le dio a CowPay en ese servicio.
 
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
 }
 
 // Aquí Better Auth guarda las solicitudes temporales de verificación.
 model VerificacionSuperAdmin {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id         String   @id
+  // Identificador que Better Auth usa para buscar esta verificación temporal.
   identifier String   // Sirve para encontrar la solicitud.
+  // Dato que Better Auth guarda y comprueba en esta verificación temporal.
   value      String   // Guarda el dato asociado, por ejemplo el ID de la cuenta.
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt  DateTime // Hasta cuándo se puede usar la solicitud.
+  // Fecha y hora en que se creó el registro.
   createdAt  DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt  DateTime
 
+  // Prepara una búsqueda rápida por el identificador de la verificación.
   @@index([identifier])
 }
 
 // Desde aquí se repite la estructura de credenciales, sesiones y verificaciones por rol.
 model CredencialAdmin {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id                    String   @id
+  // Identificador único del acceso. Con contraseña, Better Auth lo llena con el ID de la cuenta.
   accountId             String   @unique
+  // Indica el método de acceso. credential significa correo o usuario con contraseña.
   providerId            String
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId                String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user                  Admin    @relation(fields: [userId], references: [id])
+  // Contiene el hash que sirve para comprobar lo que escribe la persona, si este acceso usa contraseña.
   password              String?
+  // Código opcional que un proveedor externo entrega para acceder a sus servicios.
   accessToken           String?
+  // Código opcional para pedir otro accessToken cuando el proveedor lo permite.
   refreshToken          String?
+  // Dato opcional que un proveedor como Google emite para identificar la cuenta.
   idToken               String?
+  // Fecha y hora en que vence el acceso al servicio del proveedor externo.
   accessTokenExpiresAt  DateTime?
+  // Fecha y hora hasta las que se puede renovar el acceso con el código guardado.
   refreshTokenExpiresAt DateTime?
+  // Lista de permisos que se pidieron al proveedor externo.
   scope                 String?
+  // Fecha y hora en que se creó el registro.
   createdAt             DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt             DateTime
 }
 
 model SessionAdmin {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id        String   @id
+  // Código único que Better Auth usa para encontrar esta sesión a partir de la cookie.
   token     String   @unique
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Dirección de red del dispositivo al iniciar sesión, cuando está disponible.
   ipAddress String?
+  // Texto opcional que identifica el navegador y el tipo de dispositivo.
   userAgent String?
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId    String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user      Admin    @relation(fields: [userId], references: [id])
 }
 
 model VerificacionAdmin {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id         String   @id
+  // Identificador que Better Auth usa para buscar esta verificación temporal.
   identifier String
+  // Dato que Better Auth guarda y comprueba en esta verificación temporal.
   value      String
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt  DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt  DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt  DateTime
 
+  // Prepara una búsqueda rápida por el identificador de la verificación.
   @@index([identifier])
 }
 
 // Better Auth guarda aqui los datos de acceso y la clave protegida, nunca la clave legible.
 model CredencialMesero {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id                    String   @id
+  // Identificador único del acceso. Con contraseña, Better Auth lo llena con el ID de la cuenta.
   accountId             String   @unique
+  // Indica el método de acceso. credential significa correo o usuario con contraseña.
   providerId            String
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId                String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user                  Mesero   @relation(fields: [userId], references: [id])
+  // Contiene el hash que sirve para comprobar lo que escribe la persona, si este acceso usa contraseña.
   password              String?
+  // Código opcional que un proveedor externo entrega para acceder a sus servicios.
   accessToken           String?
+  // Código opcional para pedir otro accessToken cuando el proveedor lo permite.
   refreshToken          String?
+  // Dato opcional que un proveedor como Google emite para identificar la cuenta.
   idToken               String?
+  // Fecha y hora en que vence el acceso al servicio del proveedor externo.
   accessTokenExpiresAt  DateTime?
+  // Fecha y hora hasta las que se puede renovar el acceso con el código guardado.
   refreshTokenExpiresAt DateTime?
+  // Lista de permisos que se pidieron al proveedor externo.
   scope                 String?
+  // Fecha y hora en que se creó el registro.
   createdAt             DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt             DateTime
 }
 
 // Cada registro representa una sesion activa del mesero en un navegador o dispositivo.
 model SessionMesero {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id        String   @id
+  // Código único que Better Auth usa para encontrar esta sesión a partir de la cookie.
   token     String   @unique
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Dirección de red del dispositivo al iniciar sesión, cuando está disponible.
   ipAddress String?
+  // Texto opcional que identifica el navegador y el tipo de dispositivo.
   userAgent String?
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId    String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user      Mesero   @relation(fields: [userId], references: [id])
 }
 
 // Guarda codigos temporales que Better Auth puede usar para verificar una cuenta o una solicitud.
 model VerificacionMesero {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id         String   @id
+  // Identificador que Better Auth usa para buscar esta verificación temporal.
   identifier String
+  // Dato que Better Auth guarda y comprueba en esta verificación temporal.
   value      String
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt  DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt  DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt  DateTime
 
+  // Prepara una búsqueda rápida por el identificador de la verificación.
   @@index([identifier])
 }
 
 model CredencialCocina {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id                    String   @id
+  // Identificador único del acceso. Con contraseña, Better Auth lo llena con el ID de la cuenta.
   accountId             String   @unique
+  // Indica el método de acceso. credential significa correo o usuario con contraseña.
   providerId            String
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId                String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user                  Cocina   @relation(fields: [userId], references: [id])
+  // Contiene el hash que sirve para comprobar lo que escribe la persona, si este acceso usa contraseña.
   password              String?
+  // Código opcional que un proveedor externo entrega para acceder a sus servicios.
   accessToken           String?
+  // Código opcional para pedir otro accessToken cuando el proveedor lo permite.
   refreshToken          String?
+  // Dato opcional que un proveedor como Google emite para identificar la cuenta.
   idToken               String?
+  // Fecha y hora en que vence el acceso al servicio del proveedor externo.
   accessTokenExpiresAt  DateTime?
+  // Fecha y hora hasta las que se puede renovar el acceso con el código guardado.
   refreshTokenExpiresAt DateTime?
+  // Lista de permisos que se pidieron al proveedor externo.
   scope                 String?
+  // Fecha y hora en que se creó el registro.
   createdAt             DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt             DateTime
 }
 
 model SessionCocina {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id        String   @id
+  // Código único que Better Auth usa para encontrar esta sesión a partir de la cookie.
   token     String   @unique
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Dirección de red del dispositivo al iniciar sesión, cuando está disponible.
   ipAddress String?
+  // Texto opcional que identifica el navegador y el tipo de dispositivo.
   userAgent String?
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId    String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user      Cocina   @relation(fields: [userId], references: [id])
 }
 
 model VerificacionCocina {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id         String   @id
+  // Identificador que Better Auth usa para buscar esta verificación temporal.
   identifier String
+  // Dato que Better Auth guarda y comprueba en esta verificación temporal.
   value      String
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt  DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt  DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt  DateTime
 
+  // Prepara una búsqueda rápida por el identificador de la verificación.
   @@index([identifier])
 }
 
 model CredencialCajero {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id                    String   @id
+  // Identificador único del acceso. Con contraseña, Better Auth lo llena con el ID de la cuenta.
   accountId             String   @unique
+  // Indica el método de acceso. credential significa correo o usuario con contraseña.
   providerId            String
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId                String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user                  Cajero   @relation(fields: [userId], references: [id])
+  // Contiene el hash que sirve para comprobar lo que escribe la persona, si este acceso usa contraseña.
   password              String?
+  // Código opcional que un proveedor externo entrega para acceder a sus servicios.
   accessToken           String?
+  // Código opcional para pedir otro accessToken cuando el proveedor lo permite.
   refreshToken          String?
+  // Dato opcional que un proveedor como Google emite para identificar la cuenta.
   idToken               String?
+  // Fecha y hora en que vence el acceso al servicio del proveedor externo.
   accessTokenExpiresAt  DateTime?
+  // Fecha y hora hasta las que se puede renovar el acceso con el código guardado.
   refreshTokenExpiresAt DateTime?
+  // Lista de permisos que se pidieron al proveedor externo.
   scope                 String?
+  // Fecha y hora en que se creó el registro.
   createdAt             DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt             DateTime
 }
 
 model SessionCajero {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id        String   @id
+  // Código único que Better Auth usa para encontrar esta sesión a partir de la cookie.
   token     String   @unique
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Dirección de red del dispositivo al iniciar sesión, cuando está disponible.
   ipAddress String?
+  // Texto opcional que identifica el navegador y el tipo de dispositivo.
   userAgent String?
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId    String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user      Cajero   @relation(fields: [userId], references: [id])
 }
 
 model VerificacionCajero {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id         String   @id
+  // Identificador que Better Auth usa para buscar esta verificación temporal.
   identifier String
+  // Dato que Better Auth guarda y comprueba en esta verificación temporal.
   value      String
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt  DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt  DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt  DateTime
 
+  // Prepara una búsqueda rápida por el identificador de la verificación.
   @@index([identifier])
 }
 
 // Se guarda la credencial de correo o de Google. El dato userId la liga al comensal.
 model CredencialComensal {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id                    String   @id
+  // Identificador del acceso dentro del proveedor, por ejemplo el ID que entrega Google.
   accountId             String   @unique
+  // Indica el método de acceso. credential significa correo o usuario con contraseña.
   providerId            String
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId                String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user                  Comensal @relation(fields: [userId], references: [id])
+  // Contiene el hash que sirve para comprobar lo que escribe la persona, si este acceso usa contraseña.
   password              String?
+  // Código opcional que un proveedor externo entrega para acceder a sus servicios.
   accessToken           String?
+  // Código opcional para pedir otro accessToken cuando el proveedor lo permite.
   refreshToken          String?
+  // Dato opcional que un proveedor como Google emite para identificar la cuenta.
   idToken               String?
+  // Fecha y hora en que vence el acceso al servicio del proveedor externo.
   accessTokenExpiresAt  DateTime?
+  // Fecha y hora hasta las que se puede renovar el acceso con el código guardado.
   refreshTokenExpiresAt DateTime?
+  // Lista de permisos que se pidieron al proveedor externo.
   scope                 String?
+  // Fecha y hora en que se creó el registro.
   createdAt             DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt             DateTime
 }
 
 // Better Auth busca aquí la sesión que identifica la cookie del navegador.
 model SessionComensal {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id        String   @id
+  // Código único que Better Auth usa para encontrar esta sesión a partir de la cookie.
   token     String   @unique
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt DateTime
+  // Dirección de red del dispositivo al iniciar sesión, cuando está disponible.
   ipAddress String?
+  // Texto opcional que identifica el navegador y el tipo de dispositivo.
   userAgent String?
+  // Identificador de la cuenta a la que pertenece esta fila.
   userId    String
+  // Une la fila con la cuenta cuyo id coincide con userId.
   user      Comensal @relation(fields: [userId], references: [id])
 }
 
 // Guarda datos temporales para que Better Auth pueda comprobar solicitudes como recuperar la clave.
 model VerificacionComensal {
+  // Identificador de esta fila. Se usa para encontrarla sin confundirla con otra.
   id         String   @id
+  // Identificador que Better Auth usa para buscar esta verificación temporal.
   identifier String
+  // Dato que Better Auth guarda y comprueba en esta verificación temporal.
   value      String
+  // Fecha y hora a partir de las que el registro deja de ser válido.
   expiresAt  DateTime
+  // Fecha y hora en que se creó el registro.
   createdAt  DateTime
+  // Fecha y hora en que el programa actualizó el registro por última vez.
   updatedAt  DateTime
 
+  // Prepara una búsqueda rápida por el identificador de la verificación.
   @@index([identifier])
 }
